@@ -12,7 +12,6 @@ on:
       - ".github/workflows/build-apk.yml"
       - "build/**"
       - "patches/**"
-      - "signing/**"
 
 permissions:
   contents: write
@@ -32,6 +31,20 @@ jobs:
         shell: bash
 
     steps:
+      # Fail in seconds, not after the long native build, if the signing key is not set up.
+      - name: Check signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Repository secret $name is missing"; missing=1; fi
+          done
+          [ "$missing" = 0 ]
+
       - name: Check out this repo
         uses: actions/checkout@v4
 
@@ -230,14 +243,24 @@ jobs:
           [ "$ok" = 1 ]
 
       - name: Sign APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          set -e
+          KS="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$KS"' EXIT
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS"
           STAMP=$(TZ=America/Los_Angeles date +%y%m%d%H%M)
           BT=$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)
           OUT="gtvscumm-${STAMP}.apk"
           "$BT/apksigner" sign \
-            --ks signing/sideload.keystore \
-            --ks-pass pass:gtvscumm-sideload \
-            --key-pass pass:gtvscumm-sideload \
+            --ks "$KS" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD \
+            --key-pass env:KEY_PASSWORD \
             --out "$OUT" \
             build-android/ScummVM-release-unsigned.apk
           "$BT/apksigner" verify --print-certs "$OUT"

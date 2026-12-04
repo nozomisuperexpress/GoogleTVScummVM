@@ -27,8 +27,20 @@ After every run the workflow force-pushes a short summary to the `build-logs` br
 
 ## Signing key
 
-`signing/sideload.keystore` is a throwaway key committed to this public repo on purpose, so every build is signed the same way
-and installs over the previous one. Anyone can sign an APK with it, so do not treat it as proof of origin. Do not use it for the Play Store.
+Builds are signed with a private key kept in the repository's Actions secrets (**Settings > Secrets and variables > Actions**):
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | the keystore file, base64 encoded |
+| `KEYSTORE_PASSWORD` | the keystore password |
+| `KEY_ALIAS` | the alias of the key in the keystore |
+| `KEY_PASSWORD` | the key password |
+
+The build stops at its first step if one is missing. Keep a backup of the keystore: an APK signed with a different key
+cannot install over the previous one.
+
+Builds made before this change used a public throwaway key. To move from one of those to a newer build, uninstall the old
+app once first. Uninstalling erases its settings and any saves kept in the app's private storage, so copy those out before.
 
 ## Known limitations of the first builds
 
